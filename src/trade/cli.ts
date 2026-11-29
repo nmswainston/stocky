@@ -63,6 +63,27 @@ if (!latest) throw new Error('no real research day on file; run npm run research
 const day = await readResearchDay(researchDirectory, latest.date);
 if (!day) throw new Error(`research day ${latest.date} unreadable`);
 
+// Completeness gate: a research run that skipped picked symbols (a
+// Claude outage, exhausted credits, the budget cap) still saves its
+// partial results and exits zero. Trading on that would read every
+// missing thesis as "left the target set" and sell it, turning a
+// provider failure into forced exits. Incomplete research means hold
+// everything and do nothing, which is different from a complete run
+// that genuinely scored nothing.
+if (day.skipped.length > 0) {
+  const names = day.skipped.map((item) => item.symbol).join(', ');
+  log(`research ${latest.date} incomplete: ${day.skipped.length} picked symbol(s) skipped (${names}); holding everything, no orders`);
+  await appendJournal(journalDirectory, {
+    at: new Date().toISOString(),
+    kind: 'plan',
+    researchDate: latest.date,
+    incompleteResearch: day.skipped,
+    orders: [],
+    submit,
+  });
+  process.exit(0);
+}
+
 const signals: ThesisSignal[] = day.theses.map((thesis) => ({
   symbol: thesis.symbol,
   score: thesis.score,

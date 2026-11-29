@@ -29,6 +29,9 @@ export function chooseTargets(theses: ThesisSignal[], config: TargetConfig): str
 export interface HeldPosition {
   symbol: string;
   qty: number;
+  // Current market value, used to charge retained positions against
+  // the total notional budget before any new buy is sized.
+  marketValue: number;
 }
 
 export interface PlanConfig {
@@ -65,7 +68,11 @@ function round2(value: number): number {
 }
 
 // v1 keeps churn low on purpose: close what left the target set, open
-// what entered it, never trim or top up what stays.
+// what entered it, never trim or top up what stays. Every dollar of
+// exposure that is not provably leaving this run stays charged against
+// the total notional budget: retained positions, positions behind a
+// pending order, and the unsold remainder of a partial exit. A sell is
+// never assumed filled before it fills.
 export function planOrders(
   targets: string[],
   held: HeldPosition[],
@@ -78,26 +85,49 @@ export function planOrders(
   const targetSet = new Set(targets);
   const heldBySymbol = new Map(held.map((position) => [position.symbol, position]));
 
+  let budget = config.notionalUsd;
+  const retain = (value: number) => {
+    budget -= value;
+  };
+
   for (const position of held) {
-    if (targetSet.has(position.symbol)) continue;
+    if (targetSet.has(position.symbol)) {
+      retain(position.marketValue);
+      continue;
+    }
     if (open.has(position.symbol)) {
       skipped.push({ symbol: position.symbol, reason: 'open order pending' });
+      retain(position.marketValue);
       continue;
     }
     const price = lastClose.get(position.symbol);
     if (price === undefined || price <= 0) {
       skipped.push({ symbol: position.symbol, reason: 'no price for the sell limit' });
+      retain(position.marketValue);
       continue;
     }
+    const limitPrice = round2(price * (1 - config.limitSlippageBps / 10_000));
+    // The per-order cap binds exits too, except that one share may
+    // exceed it: a position that could never be closed would be a
+    // worse failure than one oversized closing order.
+    const maxQty = Math.max(1, Math.floor(config.maxOrderUsd / limitPrice));
+    const qty = Math.min(position.qty, maxQty);
     orders.push({
       symbol: position.symbol,
       side: 'sell',
-      qty: position.qty,
-      limitPrice: round2(price * (1 - config.limitSlippageBps / 10_000)),
-      reason: 'left the target set',
+      qty,
+      limitPrice,
+      reason:
+        qty < position.qty
+          ? 'left the target set (partial: per-order cap, remainder next run)'
+          : 'left the target set',
     });
+    // The unsold remainder is still exposure until a later run closes
+    // it, and the sold part stays charged until the order fills.
+    retain(position.marketValue);
   }
 
+  budget = Math.max(budget, 0);
   const openings = targets.filter((symbol) => !heldBySymbol.has(symbol));
   const allocation = targets.length > 0 ? config.notionalUsd / targets.length : 0;
   for (const symbol of openings) {
@@ -114,14 +144,19 @@ export function planOrders(
       skipped.push({ symbol, reason: 'no price for the buy limit' });
       continue;
     }
-    const spend = Math.min(allocation, config.maxOrderUsd);
+    const spend = Math.min(allocation, config.maxOrderUsd, budget);
     const limitPrice = round2(price * (1 + config.limitSlippageBps / 10_000));
     const qty = Math.floor(spend / limitPrice);
     if (qty < 1) {
-      skipped.push({ symbol, reason: `allocation $${spend.toFixed(2)} buys no whole share at $${limitPrice.toFixed(2)}` });
+      skipped.push(
+        budget < Math.min(allocation, config.maxOrderUsd)
+          ? { symbol, reason: 'total notional cap reached' }
+          : { symbol, reason: `allocation $${spend.toFixed(2)} buys no whole share at $${limitPrice.toFixed(2)}` },
+      );
       continue;
     }
     orders.push({ symbol, side: 'buy', qty, limitPrice, reason: 'entered the target set' });
+    budget -= qty * limitPrice;
   }
 
   return { orders, skipped };

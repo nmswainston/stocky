@@ -277,6 +277,13 @@ that make reruns collide harmlessly at the broker, and an append-only
 journal in `data/trade/`. Going live someday is a deliberate, reviewed
 change with its own gate: the scorecard proving the signal first.
 
+To run it automatically each weekday, install
+`scripts/stocky-trade.service` next to the research units: the
+research service triggers it through `OnSuccess=`, so paper orders are
+placed only after a research run that actually succeeded. The
+installed unit uses `--submit`; remove that flag there for an
+automatic plan-only run. The ntfy push reports anything submitted.
+
 Claude itself is not backtested on purpose. A model shown a 2024 snapshot
 already knows how 2024 ended, so its old theses look smarter than they
 were. The real test is the live digests, graded forward. `npm run

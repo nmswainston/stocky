@@ -12,6 +12,9 @@
 Description=stocky stock research digest
 After=network-online.target
 Wants=network-online.target
+# A successful research run hands off to the paper executor; a failed
+# one never trades on stale data.
+OnSuccess=stocky-trade.service
 
 [Service]
 Type=oneshot

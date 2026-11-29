@@ -42,6 +42,7 @@ the collector runs.
 | `npm run research` | Stock research digest: Claude writes a cited thesis on the day's most active watchlist names plus any new finds from a wider scan. Research only, no orders (`--dry-run` to skip Claude, `--symbols AAPL,MSFT --limit 2` to narrow it, `--no-discovery` for the watchlist alone) |
 | `npm run research:backtest -- --from 2023-01-01 --every 5 --hold 20 --top 5` | Replay past prices: does the screen find movers, and does a plain rule score beat SPY? No Claude calls |
 | `npm run research:scorecard -- --horizon 20` | Grade saved theses against what happened next, by score, versus SPY |
+| `npm run trade` | Paper executor plan: what the research scores would hold on Alpaca's PAPER sandbox, fictional money only (`--submit` places the limit day orders there; the live host does not exist in the code) |
 | `npm test` | Vitest suite |
 | `npm run typecheck` | tsc, no emit |
 
@@ -255,6 +256,26 @@ graded at 5, 20 and 60 sessions (as-of replays excluded), and
 `/research.html` shows hit rate and average excess per score bucket.
 The theses only deserve attention once that panel says they beat a coin
 flip.
+
+### Paper executor (phase 5, step one)
+
+`npm run trade` turns the research scores into a tiny paper portfolio
+on Alpaca's PAPER sandbox, fictional money on the broker's own test
+environment, as a live forward test of the exact signal the scorecard
+grades: hold the verified theses scoring +2 or better (up to 5 names,
+equal weight), close what drops out. Nothing else.
+
+The safety posture, strongest guarantee first: the live trading host
+does not exist anywhere in `src/trade`, and `paper-only.test.ts` fails
+the build if it ever appears (the mirror of research's no-orders
+guard, which now also forbids research from importing the executor).
+Dry run is the default and `--submit` must be typed every time. Limit
+day orders only, whole shares, longs only, no margin; a gap through
+the limit band means no fill today, never a chase. Hard caps on total
+and per-order notional, an optional symbol allowlist, client order ids
+that make reruns collide harmlessly at the broker, and an append-only
+journal in `data/trade/`. Going live someday is a deliberate, reviewed
+change with its own gate: the scorecard proving the signal first.
 
 Claude itself is not backtested on purpose. A model shown a 2024 snapshot
 already knows how 2024 ended, so its old theses look smarter than they

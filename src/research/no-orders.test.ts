@@ -16,6 +16,10 @@ const FORBIDDEN = [
   /\/v2\/positions/i,
   /place_?order|submit_?order|create_?order/i,
   /robinhood/i,
+  // The paper executor lives in src/trade; research may never import
+  // it, so the one-way dependency (trade reads research, never the
+  // reverse) holds by construction.
+  /['"]\.\.(\/\.\.)?\/trade\//,
 ];
 
 async function sourceFiles(directory: string): Promise<string[]> {

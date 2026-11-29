@@ -17,6 +17,7 @@
     "research": "tsx src/research/cli.ts",
     "research:backtest": "tsx src/research/backtest/cli.ts",
     "research:scorecard": "tsx src/research/backtest/cli.ts --scorecard",
+    "trade": "tsx src/trade/cli.ts",
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",

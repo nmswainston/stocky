@@ -1,0 +1,26 @@
+# Paper executor run: places the day's paper orders (fictional money,
+# Alpaca paper sandbox) from the morning's research. Not started by a
+# timer: stocky-research.service triggers it through OnSuccess=, so it
+# runs only after a research run that actually succeeded, never on
+# stale data.
+#
+# Install, from the repo directory:
+#   sudo cp scripts/stocky-trade.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+# (no enable needed: it is pulled in by stocky-research.service)
+#
+# Adjust User/WorkingDirectory/ExecStart paths for the machine it runs
+# on. Drop --submit to make the automatic run plan-only.
+
+[Unit]
+Description=stocky paper executor (fictional money, Alpaca paper sandbox)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/stocky
+ExecStart=/usr/bin/node /home/pi/stocky/node_modules/tsx/dist/cli.mjs src/trade/cli.ts --submit
+# A hung broker call should not hold the unit forever.
+TimeoutStartSec=10min
